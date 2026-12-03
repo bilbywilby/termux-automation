@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "notifications": {
+    "enabled": false,
+    "provider": "termux-notification",
+    "id": "termux-automation-failure",
+    "title": "termux-automation failure"
+  },
+  "checks": [
+    {
+      "name": "home_space_check",
+      "command": ["python3", "-m", "core.disk_check", "--target", "$HOME", "--warn-pct", "85", "--crit-pct", "95"],
+      "timeout_sec": 10
+    },
+    {
+      "name": "git_readonly_status_fetch_check",
+      "command": [
+        "bash",
+        "-c",
+        "set -euo pipefail; repo=\"${TA_GIT_REPO:-$HOME/ez_saas}\"; test -d \"$repo/.git\"; git -C \"$repo\" status --porcelain >/dev/null; git -C \"$repo\" fetch --dry-run --quiet"
+      ],
+      "timeout_sec": 20
+    }
+  ]
+}

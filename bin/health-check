@@ -1,0 +1,41 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+umask 077
+
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")")" && pwd)"
+FW_ROOT="$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)"
+# shellcheck source=lib/common.sh
+source "${FW_ROOT}/lib/common.sh"
+
+WARN_PCT="${TA_DISK_WARN_PCT:-90}"
+TARGET_PATH="${TA_DISK_TARGET:-$HOME}"
+DRY_RUN=0
+
+for arg in "$@"; do
+  if [ "$arg" = "--dry-run" ]; then
+    DRY_RUN=1
+  fi
+done
+
+set +e
+used_pct="$(ta_disk_used_pct "$TARGET_PATH")"
+df_rc=$?
+set -e
+
+if [ "$df_rc" -ne 0 ]; then
+  if [ "$DRY_RUN" -eq 0 ]; then
+    ta_notify_failure "disk" "Disk Check Error" "Unable to parse df -P for ${TARGET_PATH}"
+  fi
+  exit 1
+fi
+
+if [ "$used_pct" -gt "$WARN_PCT" ]; then
+  if [ "$DRY_RUN" -eq 0 ]; then
+    ta_notify_failure "disk" "Disk Usage Alert" "${TARGET_PATH} at ${used_pct}% (threshold ${WARN_PCT}%)"
+  fi
+  printf 'DISK WARN: %s at %s%% (> %s%%)\n' "$TARGET_PATH" "$used_pct" "$WARN_PCT" >&2
+  exit 1
+fi
+
+printf 'DISK OK: %s at %s%% (threshold %s%%)\n' "$TARGET_PATH" "$used_pct" "$WARN_PCT"
+exit 0

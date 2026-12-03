@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+*.egg-info/
+build/
+dist/
+state/
+*.lock
+*.tmp
+.DS_Store

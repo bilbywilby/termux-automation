@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""CLI entry point for termux-automation check suite execution."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from core.runner import execute_suite  # noqa: E402
+
+
+def _default_config_path() -> Path:
+    env_val = os.environ.get("TA_CONFIG_PATH")
+    if env_val:
+        return Path(os.path.expandvars(os.path.expanduser(env_val)))
+    return REPO_ROOT / "config" / "checks.json"
+
+
+def _default_state_dir() -> Path:
+    env_val = os.environ.get("TA_STATE_DIR")
+    if env_val:
+        return Path(os.path.expandvars(os.path.expanduser(env_val)))
+    home = os.environ.get("HOME", str(Path.home()))
+    return Path(home) / ".local" / "state" / "termux-automation"
+
+
+def _default_lock_file(state_dir: Path) -> Path:
+    env_val = os.environ.get("TA_LOCK_FILE")
+    if env_val:
+        return Path(os.path.expandvars(os.path.expanduser(env_val)))
+    return state_dir / "run.lock"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Run termux-automation health checks")
+    parser.add_argument(
+        "--config",
+        default=str(_default_config_path()),
+        help="Path to checks JSON configuration file",
+    )
+    parser.add_argument(
+        "--state-dir",
+        default=str(_default_state_dir()),
+        help="Directory for last_run.json and failure_history.json",
+    )
+    parser.add_argument(
+        "--lock-file",
+        default=None,
+        help="Advisory lock file path (defaults to <state-dir>/run.lock or TA_LOCK_FILE)",
+    )
+    parser.add_argument(
+        "--wait-timeout",
+        type=float,
+        default=float(os.environ.get("TA_WAIT_TIMEOUT", "0.0")),
+        help="Seconds to wait for advisory lock before returning exit code 3",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Skip executing check commands while returning a dry-run report",
+    )
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    config_path = Path(os.path.expandvars(os.path.expanduser(args.config)))
+    state_dir = Path(os.path.expandvars(os.path.expanduser(args.state_dir)))
+    lock_path = (
+        Path(os.path.expandvars(os.path.expanduser(args.lock_file)))
+        if args.lock_file
+        else _default_lock_file(state_dir)
+    )
+
+    report = execute_suite(
+        config_path=config_path,
+        state_dir=state_dir,
+        lock_path=lock_path,
+        dry_run=bool(args.dry_run),
+        wait_timeout=float(args.wait_timeout),
+    )
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return int(report.get("exit_code", 1))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
